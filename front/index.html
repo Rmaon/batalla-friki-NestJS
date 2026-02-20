@@ -1,0 +1,2348 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Batalla Friki — DevTools</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;700;800&display=swap"
+    rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+  <style>
+    :root {
+      --bg: #0a0c0f;
+      --bg1: #0f1117;
+      --bg2: #151820;
+      --bg3: #1c2130;
+      --line: rgba(255, 255, 255, .07);
+      --line2: rgba(255, 255, 255, .13);
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --accent: #38bdf8;
+      --accent2: #818cf8;
+      --green: #34d399;
+      --yellow: #fbbf24;
+      --red: #f87171;
+      --orange: #fb923c;
+      --pink: #f472b6;
+      --r: 6px;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+    }
+
+    /* ── LAYOUT ── */
+    .shell {
+      display: grid;
+      grid-template-rows: 48px 1fr;
+      grid-template-columns: 220px 1fr 340px;
+      grid-template-areas:
+        "topbar topbar topbar"
+        "sidebar main   log";
+      height: 100vh;
+    }
+
+    /* ── TOPBAR ── */
+    .topbar {
+      grid-area: topbar;
+      background: var(--bg1);
+      border-bottom: 1px solid var(--line2);
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 20px;
+      z-index: 10;
+    }
+
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: .5px;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    .logo span {
+      color: var(--accent2);
+    }
+
+    .topbar-sep {
+      width: 1px;
+      height: 20px;
+      background: var(--line2);
+    }
+
+    .env-badge {
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 20px;
+      background: rgba(251, 191, 36, .12);
+      border: 1px solid rgba(251, 191, 36, .3);
+      color: var(--yellow);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .base-url {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .base-url input {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 12px;
+      width: 220px;
+    }
+
+    .ws-status {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .ws-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--red);
+      transition: background .3s;
+      flex-shrink: 0;
+    }
+
+    .ws-dot.on {
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+    }
+
+    .ws-dot.connecting {
+      background: var(--yellow);
+      animation: blink .8s infinite;
+    }
+
+    @keyframes blink {
+      50% {
+        opacity: .3;
+      }
+    }
+
+    .token-display {
+      font-size: 10px;
+      color: var(--muted);
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .token-display.active {
+      color: var(--green);
+    }
+
+    /* ── SIDEBAR ── */
+    .sidebar {
+      grid-area: sidebar;
+      background: var(--bg1);
+      border-right: 1px solid var(--line);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sidebar::-webkit-scrollbar {
+      width: 3px;
+    }
+
+    .sidebar::-webkit-scrollbar-thumb {
+      background: var(--line2);
+    }
+
+    .sidebar-section {
+      padding: 8px 0;
+    }
+
+    .sidebar-label {
+      font-size: 9px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 6px 16px 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sidebar-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--line);
+    }
+
+    .ep-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 16px;
+      cursor: pointer;
+      transition: background .15s;
+      border: none;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--text);
+      position: relative;
+    }
+
+    .ep-btn:hover {
+      background: var(--bg3);
+    }
+
+    .ep-btn.active {
+      background: rgba(56, 189, 248, .08);
+      color: var(--accent);
+    }
+
+    .ep-btn.active::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--accent);
+    }
+
+    .method-tag {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
+      letter-spacing: .5px;
+      flex-shrink: 0;
+      width: 38px;
+      text-align: center;
+    }
+
+    .tag-get {
+      background: rgba(52, 211, 153, .15);
+      color: var(--green);
+    }
+
+    .tag-post {
+      background: rgba(251, 191, 36, .15);
+      color: var(--yellow);
+    }
+
+    .tag-put {
+      background: rgba(251, 146, 60, .15);
+      color: var(--orange);
+    }
+
+    .tag-delete {
+      background: rgba(248, 113, 113, .15);
+      color: var(--red);
+    }
+
+    .tag-ws {
+      background: rgba(129, 140, 248, .15);
+      color: var(--accent2);
+    }
+
+    .ep-name {
+      flex: 1;
+    }
+
+    .ep-lock {
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    /* ── MAIN ── */
+    .main {
+      grid-area: main;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    .panel-header {
+      padding: 14px 20px 12px;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg1);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .panel-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      flex: 1;
+    }
+
+    .panel-path {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--bg3);
+      padding: 3px 10px;
+      border-radius: 4px;
+    }
+
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px;
+    }
+
+    .panel-body::-webkit-scrollbar {
+      width: 3px;
+    }
+
+    .panel-body::-webkit-scrollbar-thumb {
+      background: var(--line2);
+    }
+
+    /* fields */
+    .field-group {
+      margin-bottom: 14px;
+    }
+
+    .field-label {
+      font-size: 10px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 5px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .req-badge {
+      font-size: 8px;
+      padding: 1px 4px;
+      background: rgba(248, 113, 113, .2);
+      border: 1px solid rgba(248, 113, 113, .3);
+      color: var(--red);
+      border-radius: 2px;
+    }
+
+    .opt-badge {
+      font-size: 8px;
+      padding: 1px 4px;
+      background: rgba(100, 116, 139, .15);
+      border: 1px solid rgba(100, 116, 139, .2);
+      color: var(--muted);
+      border-radius: 2px;
+    }
+
+    .field-input {
+      width: 100%;
+      background: var(--bg2);
+      border: 1px solid var(--line2);
+      border-radius: var(--r);
+      padding: 8px 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--text);
+      outline: none;
+      transition: border-color .2s;
+    }
+
+    .field-input:focus {
+      border-color: var(--accent);
+    }
+
+    .field-input::placeholder {
+      color: var(--muted);
+    }
+
+    select.field-input option {
+      background: var(--bg2);
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .field-row3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+    }
+
+    /* send button */
+    .send-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 20px;
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: var(--r);
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: .5px;
+      cursor: pointer;
+      transition: all .2s;
+      flex-shrink: 0;
+    }
+
+    .send-btn:hover {
+      background: #7dd3fc;
+      transform: translateY(-1px);
+    }
+
+    .send-btn:active {
+      transform: translateY(0);
+    }
+
+    .send-btn.ws {
+      background: var(--accent2);
+    }
+
+    .send-btn.ws:hover {
+      background: #a5b4fc;
+    }
+
+    .send-btn:disabled {
+      opacity: .4;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .panel-actions {
+      padding: 12px 20px;
+      border-top: 1px solid var(--line);
+      background: var(--bg1);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    /* response box */
+    .res-box {
+      background: var(--bg2);
+      border: 1px solid var(--line2);
+      border-radius: var(--r);
+      padding: 12px;
+      font-size: 11px;
+      line-height: 1.7;
+      max-height: 220px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      margin-top: 12px;
+      display: none;
+    }
+
+    .res-box.show {
+      display: block;
+    }
+
+    .res-box::-webkit-scrollbar {
+      width: 3px;
+    }
+
+    .res-box::-webkit-scrollbar-thumb {
+      background: var(--line2);
+    }
+
+    .res-ok {
+      border-color: rgba(52, 211, 153, .3);
+      color: var(--green);
+    }
+
+    .res-err {
+      border-color: rgba(248, 113, 113, .3);
+      color: var(--red);
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      margin-top: 0;
+    }
+
+    .status-code {
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-weight: 700;
+    }
+
+    .sc-2xx {
+      background: rgba(52, 211, 153, .15);
+      color: var(--green);
+    }
+
+    .sc-4xx {
+      background: rgba(248, 113, 113, .15);
+      color: var(--red);
+    }
+
+    .sc-5xx {
+      background: rgba(251, 146, 60, .15);
+      color: var(--orange);
+    }
+
+    /* ws panel */
+    .ws-section {
+      background: var(--bg2);
+      border: 1px solid var(--line2);
+      border-radius: var(--r);
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+
+    .ws-section-header {
+      padding: 8px 12px;
+      background: var(--bg3);
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--accent2);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ws-section-body {
+      padding: 12px;
+    }
+
+    /* char grid inside panel */
+    .char-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .char-chip {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      background: var(--bg3);
+      border: 1px solid var(--line2);
+      border-radius: 20px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all .2s;
+      user-select: none;
+    }
+
+    .char-chip:hover {
+      border-color: var(--accent2);
+      color: var(--accent2);
+    }
+
+    .char-chip.selected {
+      background: rgba(129, 140, 248, .15);
+      border-color: var(--accent2);
+      color: var(--accent2);
+    }
+
+    /* ── LOG PANEL ── */
+    .log-panel {
+      grid-area: log;
+      background: var(--bg1);
+      border-left: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .log-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .log-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      flex: 1;
+    }
+
+    .log-clear {
+      font-size: 10px;
+      padding: 2px 8px;
+      background: transparent;
+      border: 1px solid var(--line2);
+      color: var(--muted);
+      border-radius: 3px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all .2s;
+    }
+
+    .log-clear:hover {
+      border-color: var(--red);
+      color: var(--red);
+    }
+
+    .log-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 0;
+    }
+
+    .log-body::-webkit-scrollbar {
+      width: 3px;
+    }
+
+    .log-body::-webkit-scrollbar-thumb {
+      background: var(--line2);
+    }
+
+    .log-entry {
+      display: grid;
+      grid-template-columns: 58px 1fr;
+      gap: 0;
+      padding: 3px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, .025);
+      animation: fadeIn .2s ease;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateX(4px);
+      }
+
+      to {
+        opacity: 1;
+      }
+    }
+
+    .log-time {
+      padding: 2px 10px;
+      font-size: 9px;
+      color: var(--muted);
+      white-space: nowrap;
+      line-height: 1.8;
+      border-right: 1px solid var(--line);
+    }
+
+    .log-content {
+      padding: 2px 10px;
+      font-size: 11px;
+      line-height: 1.7;
+      word-break: break-all;
+    }
+
+    .log-req {
+      color: var(--accent);
+    }
+
+    .log-res {
+      color: var(--green);
+    }
+
+    .log-err {
+      color: var(--red);
+    }
+
+    .log-ws {
+      color: var(--accent2);
+    }
+
+    .log-info {
+      color: var(--muted);
+    }
+
+    .log-battle {
+      color: var(--yellow);
+    }
+
+    /* hp bars in battle */
+    .battle-hprow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 4px 0;
+      font-size: 11px;
+    }
+
+    .battle-hpbar {
+      flex: 1;
+      height: 6px;
+      background: var(--bg3);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .battle-hpfill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width .4s ease;
+    }
+
+    .hf-p {
+      background: var(--accent);
+    }
+
+    .hf-e {
+      background: var(--red);
+    }
+
+    /* battle state box */
+    .battle-state {
+      background: var(--bg2);
+      border: 1px solid var(--line2);
+      border-radius: var(--r);
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      font-size: 11px;
+    }
+
+    .battle-state.active {
+      border-color: rgba(56, 189, 248, .3);
+    }
+
+    .bs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 3px 0;
+    }
+
+    .bs-label {
+      color: var(--muted);
+    }
+
+    .bs-val {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    /* action buttons */
+    .action-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    .action-card {
+      padding: 10px 8px;
+      background: var(--bg3);
+      border: 1px solid var(--line2);
+      border-radius: var(--r);
+      text-align: center;
+      cursor: pointer;
+      transition: all .2s;
+      font-family: inherit;
+      color: var(--text);
+    }
+
+    .action-card:hover:not(:disabled) {
+      border-color: var(--accent2);
+      transform: translateY(-2px);
+    }
+
+    .action-card:disabled {
+      opacity: .35;
+      cursor: not-allowed;
+    }
+
+    .action-card .ac-icon {
+      font-size: 1.4rem;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .action-card .ac-name {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .5px;
+      color: var(--accent);
+      display: block;
+    }
+
+    .action-card .ac-desc {
+      font-size: 9px;
+      color: var(--muted);
+      display: block;
+      margin-top: 2px;
+    }
+
+    .action-card.sp-used {
+      border-color: rgba(100, 116, 139, .2);
+      opacity: .35;
+    }
+
+    /* helpers */
+    .divider {
+      height: 1px;
+      background: var(--line);
+      margin: 14px 0;
+    }
+
+    .info-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-size: 10px;
+    }
+
+    .chip-green {
+      background: rgba(52, 211, 153, .1);
+      border: 1px solid rgba(52, 211, 153, .2);
+      color: var(--green);
+    }
+
+    .chip-red {
+      background: rgba(248, 113, 113, .1);
+      border: 1px solid rgba(248, 113, 113, .2);
+      color: var(--red);
+    }
+
+    .chip-blue {
+      background: rgba(56, 189, 248, .1);
+      border: 1px solid rgba(56, 189, 248, .2);
+      color: var(--accent);
+    }
+
+    .chip-purple {
+      background: rgba(129, 140, 248, .1);
+      border: 1px solid rgba(129, 140, 248, .2);
+      color: var(--accent2);
+    }
+
+    .spinner {
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(56, 189, 248, .3);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+      display: inline-block;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .hint {
+      font-size: 10px;
+      color: var(--muted);
+      font-style: italic;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="shell">
+
+    <!-- ── TOPBAR ─────────────────────────────────── -->
+    <header class="topbar">
+      <div class="logo">⚔ Batalla <span>Friki</span> — DevTools</div>
+      <div class="topbar-sep"></div>
+      <span class="env-badge">dev</span>
+      <div class="base-url">
+        BASE_URL: <input id="baseUrl" value="http://127.0.0.1:3000" oninput="API=this.value" />
+      </div>
+      <div class="topbar-sep"></div>
+      <div class="ws-status">
+        <div class="ws-dot" id="wsDot"></div>
+        <span id="wsLabel">WS: desconectado</span>
+      </div>
+      <div class="topbar-sep"></div>
+      <div class="token-display" id="tokenDisplay">token: —</div>
+    </header>
+
+    <!-- ── SIDEBAR ────────────────────────────────── -->
+    <aside class="sidebar">
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">AUTH</div>
+        <button class="ep-btn active" onclick="show('auth-register')" id="btn-auth-register">
+          <span class="method-tag tag-post">POST</span>
+          <span class="ep-name">register</span>
+        </button>
+        <button class="ep-btn" onclick="show('auth-login')" id="btn-auth-login">
+          <span class="method-tag tag-post">POST</span>
+          <span class="ep-name">login</span>
+        </button>
+        <button class="ep-btn" onclick="show('auth-me')" id="btn-auth-me">
+          <span class="method-tag tag-get">GET</span>
+          <span class="ep-name">me</span>
+          <span class="ep-lock">🔒</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">USERS</div>
+        <button class="ep-btn" onclick="show('users-all')" id="btn-users-all">
+          <span class="method-tag tag-get">GET</span>
+          <span class="ep-name">findAll</span>
+          <span class="ep-lock">🔒</span>
+        </button>
+        <button class="ep-btn" onclick="show('users-ranking')" id="btn-users-ranking">
+          <span class="method-tag tag-get">GET</span>
+          <span class="ep-name">ranking</span>
+          <span class="ep-lock">🔒</span>
+        </button>
+        <button class="ep-btn" onclick="show('users-profile')" id="btn-users-profile">
+          <span class="method-tag tag-get">GET</span>
+          <span class="ep-name">profile</span>
+          <span class="ep-lock">🔒</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">CHARACTERS</div>
+        <button class="ep-btn" onclick="show('chars-all')" id="btn-chars-all">
+          <span class="method-tag tag-get">GET</span>
+          <span class="ep-name">findAll</span>
+        </button>
+        <button class="ep-btn" onclick="show('chars-available')" id="btn-chars-available">
+          <span class="method-tag tag-get">GET</span>
+          <span class="ep-name">available</span>
+          <span class="ep-lock">🔒</span>
+        </button>
+        <button class="ep-btn" onclick="show('chars-one')" id="btn-chars-one">
+          <span class="method-tag tag-get">GET</span>
+          <span class="ep-name">findOne</span>
+        </button>
+        <button class="ep-btn" onclick="show('chars-create')" id="btn-chars-create">
+          <span class="method-tag tag-post">POST</span>
+          <span class="ep-name">create</span>
+          <span class="ep-lock">👑</span>
+        </button>
+        <button class="ep-btn" onclick="show('chars-update')" id="btn-chars-update">
+          <span class="method-tag tag-put">PUT</span>
+          <span class="ep-name">update</span>
+          <span class="ep-lock">👑</span>
+        </button>
+        <button class="ep-btn" onclick="show('chars-delete')" id="btn-chars-delete">
+          <span class="method-tag tag-delete">DEL</span>
+          <span class="ep-name">delete</span>
+          <span class="ep-lock">👑</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">BATTLES (HTTP)</div>
+        <button class="ep-btn" onclick="show('battles-start')" id="btn-battles-start">
+          <span class="method-tag tag-post">POST</span>
+          <span class="ep-name">start</span>
+          <span class="ep-lock">🔒</span>
+        </button>
+        <button class="ep-btn" onclick="show('battles-history')" id="btn-battles-history">
+          <span class="method-tag tag-get">GET</span>
+          <span class="ep-name">history</span>
+          <span class="ep-lock">🔒</span>
+        </button>
+        <button class="ep-btn" onclick="show('battles-all')" id="btn-battles-all">
+          <span class="method-tag tag-get">GET</span>
+          <span class="ep-name">all battles</span>
+          <span class="ep-lock">🔒</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">WEBSOCKET</div>
+        <button class="ep-btn" onclick="show('ws-battle')" id="btn-ws-battle">
+          <span class="method-tag tag-ws">WS</span>
+          <span class="ep-name">vs Máquina</span>
+        </button>
+        <button class="ep-btn" onclick="show('ws-pvp')" id="btn-ws-pvp">
+          <span class="method-tag tag-ws">WS</span>
+          <span class="ep-name">vs Jugador 🔥</span>
+        </button>
+      </div>
+
+    </aside>
+
+    <!-- ── MAIN PANELS ────────────────────────────── -->
+    <main class="main" id="mainArea">
+
+      <!-- AUTH REGISTER -->
+      <div id="panel-auth-register" class="panel-wrap">
+        <div class="panel-header">
+          <span class="method-tag tag-post">POST</span>
+          <span class="panel-title">Register</span>
+          <span class="panel-path">/auth/register</span>
+        </div>
+        <div class="panel-body">
+          <div class="field-group">
+            <div class="field-label">username <span class="req-badge">required</span></div>
+            <input class="field-input" id="reg-user" placeholder="nuevo_guerrero" />
+          </div>
+          <div class="field-group">
+            <div class="field-label">password <span class="req-badge">required</span> <span class="hint">mín. 6
+                chars</span></div>
+            <input class="field-input" type="password" id="reg-pass" placeholder="••••••" />
+          </div>
+          <div id="res-auth-register" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn" onclick="doRegister()">▶ Send Request</button>
+          <div id="st-auth-register"></div>
+        </div>
+      </div>
+
+      <!-- AUTH LOGIN -->
+      <div id="panel-auth-login" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-post">POST</span>
+          <span class="panel-title">Login</span>
+          <span class="panel-path">/auth/login</span>
+        </div>
+        <div class="panel-body">
+          <div class="hint" style="margin-bottom:12px">Demo: admin/admin123 · player1/user123</div>
+          <div class="field-group">
+            <div class="field-label">username <span class="req-badge">required</span></div>
+            <input class="field-input" id="login-user" placeholder="admin" />
+          </div>
+          <div class="field-group">
+            <div class="field-label">password <span class="req-badge">required</span></div>
+            <input class="field-input" type="password" id="login-pass" placeholder="admin123" />
+          </div>
+          <div id="res-auth-login" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn" onclick="doLogin()">▶ Send Request</button>
+          <div id="st-auth-login"></div>
+          <span class="hint" style="margin-left:auto">→ guarda automáticamente el token</span>
+        </div>
+      </div>
+
+      <!-- AUTH ME -->
+      <div id="panel-auth-me" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-get">GET</span>
+          <span class="panel-title">Me (current user)</span>
+          <span class="panel-path">/auth/me</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-blue">🔒 JWT required</div>
+          <p style="color:var(--muted);font-size:11px;margin-top:10px">Devuelve el usuario autenticado basado en el
+            Bearer token guardado.</p>
+          <div id="res-auth-me" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn" onclick="req('GET','/auth/me','res-auth-me','st-auth-me',true)">▶ Send
+            Request</button>
+          <div id="st-auth-me"></div>
+        </div>
+      </div>
+
+      <!-- USERS ALL -->
+      <div id="panel-users-all" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-get">GET</span>
+          <span class="panel-title">All Users</span>
+          <span class="panel-path">/users</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-blue">🔒 JWT required</div>
+          <p style="color:var(--muted);font-size:11px;margin-top:10px">Lista todos los usuarios registrados.</p>
+          <div id="res-users-all" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn" onclick="req('GET','/users','res-users-all','st-users-all',true)">▶ Send
+            Request</button>
+          <div id="st-users-all"></div>
+        </div>
+      </div>
+
+      <!-- USERS RANKING -->
+      <div id="panel-users-ranking" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-get">GET</span>
+          <span class="panel-title">Ranking</span>
+          <span class="panel-path">/users/ranking</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-blue">🔒 JWT required</div>
+          <p style="color:var(--muted);font-size:11px;margin-top:10px">Usuarios ordenados por victorias desc.</p>
+          <div id="res-users-ranking" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn" onclick="req('GET','/users/ranking','res-users-ranking','st-users-ranking',true)">▶
+            Send Request</button>
+          <div id="st-users-ranking"></div>
+        </div>
+      </div>
+
+      <!-- USERS PROFILE -->
+      <div id="panel-users-profile" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-get">GET</span>
+          <span class="panel-title">My Profile</span>
+          <span class="panel-path">/users/profile</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-blue">🔒 JWT required</div>
+          <p style="color:var(--muted);font-size:11px;margin-top:10px">Perfil completo del usuario autenticado (level,
+            xp, wins, losses).</p>
+          <div id="res-users-profile" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn" onclick="req('GET','/users/profile','res-users-profile','st-users-profile',true)">▶
+            Send Request</button>
+          <div id="st-users-profile"></div>
+        </div>
+      </div>
+
+      <!-- CHARS ALL -->
+      <div id="panel-chars-all" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-get">GET</span>
+          <span class="panel-title">All Characters</span>
+          <span class="panel-path">/characters</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-green">públic — no auth</div>
+          <div id="res-chars-all" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn" onclick="req('GET','/characters','res-chars-all','st-chars-all',false)">▶ Send
+            Request</button>
+          <div id="st-chars-all"></div>
+        </div>
+      </div>
+
+      <!-- CHARS AVAILABLE -->
+      <div id="panel-chars-available" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-get">GET</span>
+          <span class="panel-title">Available Characters</span>
+          <span class="panel-path">/characters/available</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-blue">🔒 JWT required</div>
+          <p style="color:var(--muted);font-size:11px;margin-top:10px">Personajes con minLevel ≤ nivel del usuario
+            autenticado.</p>
+          <div id="res-chars-available" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn"
+            onclick="req('GET','/characters/available','res-chars-available','st-chars-available',true)">▶ Send
+            Request</button>
+          <div id="st-chars-available"></div>
+        </div>
+      </div>
+
+      <!-- CHARS ONE -->
+      <div id="panel-chars-one" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-get">GET</span>
+          <span class="panel-title">Find Character by ID</span>
+          <span class="panel-path">/characters/:id</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-green" style="margin-bottom:12px">público — no auth</div>
+          <div class="field-group">
+            <div class="field-label">character id <span class="req-badge">required</span></div>
+            <input class="field-input" id="char-id-get" placeholder="cuid del personaje" />
+            <div class="hint" style="margin-top:4px">Haz GET /characters primero para obtener IDs</div>
+          </div>
+          <div id="res-chars-one" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn"
+            onclick="req('GET','/characters/'+document.getElementById('char-id-get').value,'res-chars-one','st-chars-one',false)">▶
+            Send Request</button>
+          <div id="st-chars-one"></div>
+        </div>
+      </div>
+
+      <!-- CHARS CREATE -->
+      <div id="panel-chars-create" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-post">POST</span>
+          <span class="panel-title">Create Character</span>
+          <span class="panel-path">/characters</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-purple" style="margin-bottom:12px">👑 ADMIN role required</div>
+          <div class="field-row">
+            <div class="field-group">
+              <div class="field-label">name <span class="req-badge">required</span></div>
+              <input class="field-input" id="cc-name" placeholder="Frodo" />
+            </div>
+            <div class="field-group">
+              <div class="field-label">emoji <span class="opt-badge">opt</span></div>
+              <input class="field-input" id="cc-emoji" placeholder="🧝" />
+            </div>
+          </div>
+          <div class="field-row3">
+            <div class="field-group">
+              <div class="field-label">hp <span class="req-badge">req</span></div>
+              <input class="field-input" type="number" id="cc-hp" value="100" />
+            </div>
+            <div class="field-group">
+              <div class="field-label">attack <span class="req-badge">req</span></div>
+              <input class="field-input" type="number" id="cc-atk" value="20" />
+            </div>
+            <div class="field-group">
+              <div class="field-label">defense <span class="opt-badge">opt</span></div>
+              <input class="field-input" type="number" id="cc-def" value="5" />
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-group">
+              <div class="field-label">level <span class="req-badge">req</span></div>
+              <input class="field-input" type="number" id="cc-level" value="1" />
+            </div>
+            <div class="field-group">
+              <div class="field-label">minLevel <span class="req-badge">req</span></div>
+              <input class="field-input" type="number" id="cc-minlvl" value="1" />
+            </div>
+          </div>
+          <div class="field-group">
+            <div class="field-label">description <span class="opt-badge">opt</span></div>
+            <input class="field-input" id="cc-desc" placeholder="Descripción del personaje" />
+          </div>
+          <div class="divider"></div>
+          <div
+            style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent2);margin-bottom:10px">
+            ✨ Special Ability</div>
+          <div class="field-row">
+            <div class="field-group">
+              <div class="field-label">specialName <span class="opt-badge">opt</span></div>
+              <input class="field-input" id="cc-spname" placeholder="Nombre habilidad" />
+            </div>
+            <div class="field-group">
+              <div class="field-label">specialEffect</div>
+              <select class="field-input" id="cc-speff">
+                <option value="none">none</option>
+                <option value="stun">stun (2 turnos)</option>
+                <option value="burn">burn (3 turnos)</option>
+                <option value="shield">shield</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-row3">
+            <div class="field-group">
+              <div class="field-label">specialDamage</div>
+              <input class="field-input" type="number" id="cc-spd" value="0" />
+            </div>
+            <div class="field-group">
+              <div class="field-label">specialHeal</div>
+              <input class="field-input" type="number" id="cc-sph" value="0" />
+            </div>
+            <div class="field-group">
+              <div class="field-label">specialDesc</div>
+              <input class="field-input" id="cc-spdesc" placeholder="Descripción" />
+            </div>
+          </div>
+          <div id="res-chars-create" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn" onclick="doCreateChar()">▶ Send Request</button>
+          <div id="st-chars-create"></div>
+        </div>
+      </div>
+
+      <!-- CHARS UPDATE -->
+      <div id="panel-chars-update" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-put">PUT</span>
+          <span class="panel-title">Update Character</span>
+          <span class="panel-path">/characters/:id</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-purple" style="margin-bottom:12px">👑 ADMIN role required</div>
+          <div class="field-group">
+            <div class="field-label">character id <span class="req-badge">required</span></div>
+            <input class="field-input" id="uc-id" placeholder="cuid del personaje" />
+          </div>
+          <div class="hint" style="margin-bottom:12px">Solo incluye los campos que quieres modificar (todos opcionales)
+          </div>
+          <div class="field-row">
+            <div class="field-group">
+              <div class="field-label">name <span class="opt-badge">opt</span></div>
+              <input class="field-input" id="uc-name" placeholder="Nuevo nombre" />
+            </div>
+            <div class="field-group">
+              <div class="field-label">emoji <span class="opt-badge">opt</span></div>
+              <input class="field-input" id="uc-emoji" placeholder="🗡️" />
+            </div>
+          </div>
+          <div class="field-row3">
+            <div class="field-group">
+              <div class="field-label">hp <span class="opt-badge">opt</span></div>
+              <input class="field-input" type="number" id="uc-hp" placeholder="—" />
+            </div>
+            <div class="field-group">
+              <div class="field-label">attack <span class="opt-badge">opt</span></div>
+              <input class="field-input" type="number" id="uc-atk" placeholder="—" />
+            </div>
+            <div class="field-group">
+              <div class="field-label">defense <span class="opt-badge">opt</span></div>
+              <input class="field-input" type="number" id="uc-def" placeholder="—" />
+            </div>
+          </div>
+          <div id="res-chars-update" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn" onclick="doUpdateChar()">▶ Send Request</button>
+          <div id="st-chars-update"></div>
+        </div>
+      </div>
+
+      <!-- CHARS DELETE -->
+      <div id="panel-chars-delete" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-delete">DEL</span>
+          <span class="panel-title">Delete Character</span>
+          <span class="panel-path">/characters/:id</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-purple" style="margin-bottom:12px">👑 ADMIN role required</div>
+          <div class="field-group">
+            <div class="field-label">character id <span class="req-badge">required</span></div>
+            <input class="field-input" id="dc-id" placeholder="cuid del personaje a eliminar" />
+          </div>
+          <div
+            style="padding:10px 12px;background:rgba(248,113,113,.05);border:1px solid rgba(248,113,113,.15);border-radius:6px;font-size:11px;color:var(--red);margin-top:4px">
+            ⚠️ Esta acción es irreversible. El personaje será eliminado permanentemente.
+          </div>
+          <div id="res-chars-delete" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn" style="background:var(--red)"
+            onclick="req('DELETE','/characters/'+document.getElementById('dc-id').value,'res-chars-delete','st-chars-delete',true)">▶
+            Send Request</button>
+          <div id="st-chars-delete"></div>
+        </div>
+      </div>
+
+      <!-- BATTLES START (HTTP) -->
+      <div id="panel-battles-start" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-post">POST</span>
+          <span class="panel-title">Start Battle (HTTP only)</span>
+          <span class="panel-path">/battles/start</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-blue" style="margin-bottom:8px">🔒 JWT required</div>
+          <p style="color:var(--muted);font-size:11px;margin-bottom:14px">Crea el registro de batalla en BD pero <strong
+              style="color:var(--yellow)">no ejecuta el combate</strong>. Para combate interactivo usa el panel
+            WebSocket.</p>
+          <div class="field-row">
+            <div class="field-group">
+              <div class="field-label">char1Id <span class="req-badge">required</span></div>
+              <input class="field-input" id="bs-c1" placeholder="ID personaje jugador" />
+            </div>
+            <div class="field-group">
+              <div class="field-label">char2Id <span class="req-badge">required</span></div>
+              <input class="field-input" id="bs-c2" placeholder="ID personaje rival" />
+            </div>
+          </div>
+          <div class="field-group">
+            <div class="field-label">player2Id <span class="opt-badge">optional</span></div>
+            <input class="field-input" id="bs-p2" placeholder="vacío = máquina" />
+          </div>
+          <div id="res-battles-start" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn" onclick="doBattleStart()">▶ Send Request</button>
+          <div id="st-battles-start"></div>
+        </div>
+      </div>
+
+      <!-- BATTLES HISTORY -->
+      <div id="panel-battles-history" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-get">GET</span>
+          <span class="panel-title">Battle History</span>
+          <span class="panel-path">/battles/history</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-blue">🔒 JWT required</div>
+          <p style="color:var(--muted);font-size:11px;margin-top:10px">Últimas 20 batallas del usuario autenticado.</p>
+          <div id="res-battles-history" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn"
+            onclick="req('GET','/battles/history','res-battles-history','st-battles-history',true)">▶ Send
+            Request</button>
+          <div id="st-battles-history"></div>
+        </div>
+      </div>
+
+      <!-- BATTLES ALL -->
+      <div id="panel-battles-all" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-get">GET</span>
+          <span class="panel-title">All Battles</span>
+          <span class="panel-path">/battles</span>
+        </div>
+        <div class="panel-body">
+          <div class="info-chip chip-blue">🔒 JWT required</div>
+          <p style="color:var(--muted);font-size:11px;margin-top:10px">Todas las batallas en la base de datos.</p>
+          <div id="res-battles-all" class="res-box"></div>
+        </div>
+        <div class="panel-actions">
+          <button class="send-btn" onclick="req('GET','/battles','res-battles-all','st-battles-all',true)">▶ Send
+            Request</button>
+          <div id="st-battles-all"></div>
+        </div>
+      </div>
+
+      <!-- WS BATTLE ARENA -->
+      <div id="panel-ws-battle" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-ws">WS</span>
+          <span class="panel-title">Battle Arena — WebSocket</span>
+          <span class="panel-path">socket.io</span>
+        </div>
+        <div class="panel-body">
+
+          <!-- Connection -->
+          <div class="ws-section">
+            <div class="ws-section-header">⚡ Connection</div>
+            <div class="ws-section-body">
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <button class="send-btn ws" id="wsConnBtn" onclick="wsConnect()">Connect</button>
+                <button class="send-btn" style="background:var(--bg3);color:var(--text);border:1px solid var(--line2)"
+                  onclick="wsDisconnect()">Disconnect</button>
+                <div id="wsConnStatus" class="info-chip chip-red">disconnected</div>
+              </div>
+              <div class="hint" style="margin-top:6px">Requiere estar logueado (token en header topbar)</div>
+            </div>
+          </div>
+
+          <!-- Start Battle -->
+          <div class="ws-section">
+            <div class="ws-section-header">🗡️ emit: startBattle</div>
+            <div class="ws-section-body">
+              <div class="field-group">
+                <div class="field-label">player1Id <span class="req-badge">required</span></div>
+                <input class="field-input" id="wb-p1" placeholder="auto-fill con login →" />
+              </div>
+              <div class="field-row">
+                <div class="field-group">
+                  <div class="field-label">char1Id (tuyo) <span class="req-badge">required</span></div>
+                  <input class="field-input" id="wb-c1" placeholder="cuid personaje" />
+                </div>
+                <div class="field-group">
+                  <div class="field-label">char2Id (rival) <span class="req-badge">required</span></div>
+                  <input class="field-input" id="wb-c2" placeholder="cuid personaje" />
+                </div>
+              </div>
+              <div class="hint" style="margin-bottom:8px">Personajes disponibles (click para copiar ID):</div>
+              <div class="char-chips" id="charChips"></div>
+              <div style="margin-top:10px;font-size:10px;color:var(--muted)">Click en un personaje para asignarlo a
+                char1, segundo click a char2</div>
+              <button class="send-btn ws" style="margin-top:12px" id="wsBattleBtn" onclick="wsStartBattle()" disabled>▶
+                emit startBattle</button>
+            </div>
+          </div>
+
+          <!-- Battle State -->
+          <div class="ws-section" id="battleStateBox" style="display:none">
+            <div class="ws-section-header">⚔️ Battle State — Ronda <span id="bs-round">1</span></div>
+            <div class="ws-section-body">
+              <div class="battle-hprow">
+                <span style="width:80px;color:var(--accent);font-size:10px" id="bs-p1name">Player</span>
+                <div class="battle-hpbar">
+                  <div class="battle-hpfill hf-p" id="hp-bar-p" style="width:100%"></div>
+                </div>
+                <span style="width:70px;text-align:right;font-size:10px" id="bs-hp1">—</span>
+              </div>
+              <div class="battle-hprow">
+                <span style="width:80px;color:var(--red);font-size:10px" id="bs-p2name">Enemy</span>
+                <div class="battle-hpbar">
+                  <div class="battle-hpfill hf-e" id="hp-bar-e" style="width:100%"></div>
+                </div>
+                <span style="width:70px;text-align:right;font-size:10px" id="bs-hp2">—</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px" id="bs-effects"></div>
+            </div>
+          </div>
+
+          <!-- Player Actions -->
+          <div class="ws-section" id="actionBox" style="display:none">
+            <div class="ws-section-header">🎮 emit: playerAction</div>
+            <div class="ws-section-body">
+              <div class="action-grid">
+                <button class="action-card" id="act-attack" onclick="wsAction('attack')" disabled>
+                  <span class="ac-icon">⚔️</span>
+                  <span class="ac-name">ATTACK</span>
+                  <span class="ac-desc">Daño normal - defensa</span>
+                </button>
+                <button class="action-card" id="act-defend" onclick="wsAction('defend')" disabled>
+                  <span class="ac-icon">🛡️</span>
+                  <span class="ac-name">DEFEND</span>
+                  <span class="ac-desc">Escudo + 8% HP</span>
+                </button>
+                <button class="action-card" id="act-special" onclick="wsAction('special')" disabled>
+                  <span class="ac-icon" id="sp-ic">✨</span>
+                  <span class="ac-name" id="sp-nm">SPECIAL</span>
+                  <span class="ac-desc" id="sp-dc">1 uso por batalla</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+
+      <!-- WS PvP -->
+      <div id="panel-ws-pvp" class="panel-wrap" style="display:none">
+        <div class="panel-header">
+          <span class="method-tag tag-ws">WS</span>
+          <span class="panel-title">Batalla PvP — Red Local</span>
+          <span class="panel-path">socket.io / salas</span>
+        </div>
+        <div class="panel-body">
+          <div class="ws-section">
+            <div class="ws-section-header">⚡ Conexión</div>
+            <div class="ws-section-body" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button class="send-btn ws" onclick="pvpConnect()">Connect</button>
+              <button class="send-btn" style="background:var(--bg3);color:var(--text);border:1px solid var(--line2)"
+                onclick="pvpDisconnect()">Disconnect</button>
+              <div id="pvpConnStatus" class="info-chip chip-red">disconnected</div>
+              <div class="hint" style="margin-left:8px">Comparte la IP del servidor con tu rival</div>
+            </div>
+          </div>
+          <div class="ws-section">
+            <div class="ws-section-header">🏟️ emit: getRooms</div>
+            <div class="ws-section-body">
+              <div style="display:flex;gap:8px;margin-bottom:10px">
+                <button class="send-btn ws" style="padding:7px 14px;font-size:11px" onclick="pvpGetRooms()">▶
+                  getRooms</button>
+                <button class="send-btn"
+                  style="background:var(--bg3);color:var(--muted);border:1px solid var(--line2);padding:7px 14px;font-size:11px"
+                  onclick="pvpCancelRoom()">✕ cancelRoom</button>
+              </div>
+              <div id="pvpRoomList" style="font-size:11px;color:var(--muted)">—</div>
+            </div>
+          </div>
+          <div class="ws-section">
+            <div class="ws-section-header">➕ emit: createRoom</div>
+            <div class="ws-section-body">
+              <div class="field-row">
+                <div class="field-group">
+                  <div class="field-label">player1Id <span class="req-badge">req</span></div>
+                  <input class="field-input" id="pvp-p1id" placeholder="auto con login" />
+                </div>
+                <div class="field-group">
+                  <div class="field-label">player1Name <span class="req-badge">req</span></div>
+                  <input class="field-input" id="pvp-p1name" placeholder="Tu nombre" />
+                </div>
+              </div>
+              <div class="field-group">
+                <div class="field-label">char1Id <span class="req-badge">req</span></div>
+                <input class="field-input" id="pvp-c1id" placeholder="cuid personaje" />
+                <div class="char-chips" id="pvpChar1Chips" style="margin-top:6px"></div>
+              </div>
+              <button class="send-btn ws" style="margin-top:10px" onclick="pvpCreateRoom()">▶ emit createRoom</button>
+              <div id="pvpRoomCreated" style="margin-top:10px;font-size:12px;color:var(--green)"></div>
+            </div>
+          </div>
+          <div class="ws-section">
+            <div class="ws-section-header">🔗 emit: joinRoom</div>
+            <div class="ws-section-body">
+              <div class="field-row">
+                <div class="field-group">
+                  <div class="field-label">roomCode <span class="req-badge">req</span></div>
+                  <input class="field-input" id="pvp-roomcode" placeholder="ABCD"
+                    style="letter-spacing:3px;font-size:14px;font-weight:700;text-transform:uppercase" maxlength="4"
+                    oninput="this.value=this.value.toUpperCase()" />
+                </div>
+                <div class="field-group">
+                  <div class="field-label">player2Name <span class="req-badge">req</span></div>
+                  <input class="field-input" id="pvp-p2name" placeholder="Tu nombre" />
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field-group">
+                  <div class="field-label">player2Id <span class="req-badge">req</span></div>
+                  <input class="field-input" id="pvp-p2id" placeholder="auto con login" />
+                </div>
+                <div class="field-group">
+                  <div class="field-label">char2Id <span class="req-badge">req</span></div>
+                  <input class="field-input" id="pvp-c2id" placeholder="cuid personaje" />
+                </div>
+              </div>
+              <div class="char-chips" id="pvpChar2Chips" style="margin-top:4px;margin-bottom:8px"></div>
+              <button class="send-btn ws" onclick="pvpJoinRoom()">▶ emit joinRoom</button>
+            </div>
+          </div>
+          <div class="ws-section" id="pvpBattleStateBox" style="display:none">
+            <div class="ws-section-header">⚔️ Battle State — Ronda <span id="pvp-round">1</span></div>
+            <div class="ws-section-body">
+              <div style="font-size:10px;color:var(--accent2);margin-bottom:6px" id="pvpSideLabel">—</div>
+              <div class="battle-hprow">
+                <span style="width:80px;color:var(--accent);font-size:10px" id="pvp-p1name-bar">P1</span>
+                <div class="battle-hpbar">
+                  <div class="battle-hpfill hf-p" id="pvp-hp-bar-p1" style="width:100%"></div>
+                </div>
+                <span style="width:70px;text-align:right;font-size:10px" id="pvp-hp1">—</span>
+              </div>
+              <div class="battle-hprow">
+                <span style="width:80px;color:var(--red);font-size:10px" id="pvp-p2name-bar">P2</span>
+                <div class="battle-hpbar">
+                  <div class="battle-hpfill hf-e" id="pvp-hp-bar-p2" style="width:100%"></div>
+                </div>
+                <span style="width:70px;text-align:right;font-size:10px" id="pvp-hp2">—</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px" id="pvp-effects"></div>
+            </div>
+          </div>
+          <div class="ws-section" id="pvpActionBox" style="display:none">
+            <div class="ws-section-header">🎮 emit: playerAction <span id="pvpTurnLabel"
+                style="color:var(--yellow);margin-left:8px"></span></div>
+            <div class="ws-section-body">
+              <div class="action-grid">
+                <button class="action-card" id="pvp-act-attack" onclick="pvpAction('attack')" disabled><span
+                    class="ac-icon">⚔️</span><span class="ac-name">ATTACK</span><span class="ac-desc">Daño
+                    normal</span></button>
+                <button class="action-card" id="pvp-act-defend" onclick="pvpAction('defend')" disabled><span
+                    class="ac-icon">🛡️</span><span class="ac-name">DEFEND</span><span class="ac-desc">Escudo + 8%
+                    HP</span></button>
+                <button class="action-card" id="pvp-act-special" onclick="pvpAction('special')" disabled><span
+                    class="ac-icon" id="pvp-sp-ic">✨</span><span class="ac-name" id="pvp-sp-nm">SPECIAL</span><span
+                    class="ac-desc" id="pvp-sp-dc">1 uso</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- ── LOG PANEL ──────────────────────────────── -->
+    <aside class="log-panel">
+      <div class="log-header">
+        <span class="log-title">Event Log</span>
+        <button class="log-clear" onclick="clearLog()">clear</button>
+      </div>
+      <div class="log-body" id="logBody"></div>
+    </aside>
+
+  </div><!-- /shell -->
+
+  <script>
+    let API = 'http://127.0.0.1:3000';
+    let token = null;
+    let userId = null;
+    let socket = null;
+    let chars = [];
+    let chipClickCount = 0;
+    let battleActive = false;
+    let myTurn = false;
+    let char1Data = null;
+    let maxHp1 = 1, maxHp2 = 1;
+
+    // ══════════════════════════════════════════════════
+    // PANEL NAV
+    // ══════════════════════════════════════════════════
+    function show(name) {
+      document.querySelectorAll('.panel-wrap').forEach(p => p.style.display = 'none');
+      document.querySelectorAll('.ep-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('panel-' + name).style.display = 'flex';
+      document.getElementById('panel-' + name).style.flexDirection = 'column';
+      document.getElementById('panel-' + name).style.height = '100%';
+      document.getElementById('btn-' + name).classList.add('active');
+    }
+
+    // ══════════════════════════════════════════════════
+    // LOG
+    // ══════════════════════════════════════════════════
+    function logEntry(msg, type = 'info') {
+      const body = document.getElementById('logBody');
+      const now = new Date();
+      const t = now.getHours().toString().padStart(2, '0') + ':' +
+        now.getMinutes().toString().padStart(2, '0') + ':' +
+        now.getSeconds().toString().padStart(2, '0');
+      const e = document.createElement('div');
+      e.className = 'log-entry';
+      e.innerHTML = `<div class="log-time">${t}</div><div class="log-content log-${type}">${msg}</div>`;
+      body.appendChild(e);
+      body.scrollTop = body.scrollHeight;
+    }
+    function clearLog() { document.getElementById('logBody').innerHTML = ''; }
+
+    // ══════════════════════════════════════════════════
+    // STATUS HELPERS
+    // ══════════════════════════════════════════════════
+    function setStatus(stId, code, ms) {
+      const el = document.getElementById(stId);
+      if (!el) return;
+      const cls = code >= 200 && code < 300 ? 'sc-2xx' : code >= 400 && code < 500 ? 'sc-4xx' : 'sc-5xx';
+      el.innerHTML = `<span class="status-bar"><span class="status-code ${cls}">${code}</span><span style="color:var(--muted)">${ms}ms</span></span>`;
+    }
+
+    function showRes(resId, data, ok) {
+      const el = document.getElementById(resId);
+      if (!el) return;
+      el.className = `res-box show ${ok ? 'res-ok' : 'res-err'}`;
+      el.textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+    }
+
+    // ══════════════════════════════════════════════════
+    // GENERIC REQUEST
+    // ══════════════════════════════════════════════════
+    async function req(method, path, resId, stId, auth, body = null) {
+      const url = API + path;
+      const opts = { method, headers: { 'Content-Type': 'application/json' } };
+      if (auth && token) opts.headers['Authorization'] = `Bearer ${token}`;
+      if (body) opts.body = JSON.stringify(body);
+
+      logEntry(`→ ${method} ${path}`, 'req');
+      const t0 = Date.now();
+
+      try {
+        const r = await fetch(url, opts);
+        const ms = Date.now() - t0;
+        let data;
+        try { data = await r.json(); } catch { data = { raw: await r.text() }; }
+        setStatus(stId, r.status, ms);
+        showRes(resId, data, r.ok);
+        logEntry(`← ${r.status} ${method} ${path} (${ms}ms)`, r.ok ? 'res' : 'err');
+        return { ok: r.ok, status: r.status, data };
+      } catch (err) {
+        showRes(resId, { error: err.message }, false);
+        logEntry(`✗ ${method} ${path}: ${err.message}`, 'err');
+        return { ok: false, error: err.message };
+      }
+    }
+
+    // ══════════════════════════════════════════════════
+    // AUTH
+    // ══════════════════════════════════════════════════
+    async function doRegister() {
+      const username = document.getElementById('reg-user').value.trim();
+      const password = document.getElementById('reg-pass').value;
+      if (!username || !password) return showRes('res-auth-register', { error: 'username y password requeridos' }, false);
+      await req('POST', '/auth/register', 'res-auth-register', 'st-auth-register', false, { username, password });
+    }
+
+    async function doLogin() {
+      const username = document.getElementById('login-user').value.trim();
+      const password = document.getElementById('login-pass').value;
+      if (!username || !password) return showRes('res-auth-login', { error: 'username y password requeridos' }, false);
+
+      const result = await req('POST', '/auth/login', 'res-auth-login', 'st-auth-login', false, { username, password });
+      if (result.ok && result.data.access_token) {
+        token = result.data.access_token;
+        userId = result.data.user?.id;
+
+        // Update token display
+        const td = document.getElementById('tokenDisplay');
+        td.textContent = 'token: ' + token.substring(0, 28) + '…';
+        td.className = 'token-display active';
+
+        // Autofill player1Id in WS panel
+        if (userId) document.getElementById('wb-p1').value = userId;
+
+        logEntry(`✓ Sesión: ${result.data.user?.username} (${result.data.user?.role}) | id: ${userId}`, 'res');
+
+        // Load chars for WS panel
+        loadCharsForWS();
+        // PvP username autofill si hay sesión activa
+        if (userId) {
+          document.getElementById('pvp-p1id').value = userId;
+          document.getElementById('pvp-p2id').value = userId;
+        }
+      }
+    }
+
+    // ══════════════════════════════════════════════════
+    // CHARACTERS
+    // ══════════════════════════════════════════════════
+    async function doCreateChar() {
+      const body = {
+        name: document.getElementById('cc-name').value.trim(),
+        hp: +document.getElementById('cc-hp').value,
+        attack: +document.getElementById('cc-atk').value,
+        defense: +document.getElementById('cc-def').value || 5,
+        level: +document.getElementById('cc-level').value,
+        minLevel: +document.getElementById('cc-minlvl').value,
+        emoji: document.getElementById('cc-emoji').value || undefined,
+        description: document.getElementById('cc-desc').value || undefined,
+        specialName: document.getElementById('cc-spname').value || undefined,
+        specialDesc: document.getElementById('cc-spdesc').value || undefined,
+        specialDamage: +document.getElementById('cc-spd').value || 0,
+        specialHeal: +document.getElementById('cc-sph').value || 0,
+        specialEffect: document.getElementById('cc-speff').value,
+      };
+      Object.keys(body).forEach(k => body[k] === undefined && delete body[k]);
+      if (!body.name) return showRes('res-chars-create', { error: 'name requerido' }, false);
+      const r = await req('POST', '/characters', 'res-chars-create', 'st-chars-create', true, body);
+      if (r.ok) loadCharsForWS();
+    }
+
+    async function doUpdateChar() {
+      const id = document.getElementById('uc-id').value.trim();
+      if (!id) return showRes('res-chars-update', { error: 'ID requerido' }, false);
+      const body = {};
+      const n = document.getElementById('uc-name').value.trim();
+      const e = document.getElementById('uc-emoji').value.trim();
+      const h = document.getElementById('uc-hp').value;
+      const a = document.getElementById('uc-atk').value;
+      const d = document.getElementById('uc-def').value;
+      if (n) body.name = n;
+      if (e) body.emoji = e;
+      if (h) body.hp = +h;
+      if (a) body.attack = +a;
+      if (d) body.defense = +d;
+      if (!Object.keys(body).length) return showRes('res-chars-update', { error: 'Ningún campo para actualizar' }, false);
+      await req('PUT', `/characters/${id}`, 'res-chars-update', 'st-chars-update', true, body);
+    }
+
+    async function loadCharsForWS() {
+      try {
+        const r = await fetch(API + '/characters');
+        chars = await r.json();
+        renderCharChips();
+      } catch (e) {
+        logEntry('No se pudieron cargar personajes: ' + e.message, 'err');
+      }
+    }
+
+    function renderCharChips() {
+      const container = document.getElementById('charChips');
+      if (!chars.length) { container.innerHTML = '<span style="color:var(--muted);font-size:11px">No hay personajes. Haz GET /characters primero.</span>'; return; }
+      container.innerHTML = chars.map(c =>
+        `<div class="char-chip" data-id="${c.id}" onclick="chipClick(this,'${c.id}','${c.name}')">
+      ${c.emoji || '⚔️'} ${c.name}
+      <span style="color:var(--muted);font-size:9px">❤️${c.hp} ⚔️${c.attack}</span>
+    </div>`
+      ).join('');
+    }
+
+    let chipClickState = 0; // 0=none, 1=char1 set
+    function chipClick(el, id, name) {
+      document.querySelectorAll('.char-chip').forEach(c => c.classList.remove('selected'));
+      if (chipClickState === 0) {
+        document.getElementById('wb-c1').value = id;
+        el.classList.add('selected');
+        el.style.borderColor = 'var(--accent)';
+        el.style.color = 'var(--accent)';
+        chipClickState = 1;
+        logEntry(`char1 → ${name} (${id})`, 'info');
+      } else {
+        document.getElementById('wb-c2').value = id;
+        el.classList.add('selected');
+        el.style.borderColor = 'var(--red)';
+        el.style.color = 'var(--red)';
+        chipClickState = 0;
+        logEntry(`char2 → ${name} (${id})`, 'info');
+      }
+    }
+
+    // ══════════════════════════════════════════════════
+    // BATTLES HTTP
+    // ══════════════════════════════════════════════════
+    async function doBattleStart() {
+      const body = {
+        char1Id: document.getElementById('bs-c1').value.trim(),
+        char2Id: document.getElementById('bs-c2').value.trim(),
+      };
+      const p2 = document.getElementById('bs-p2').value.trim();
+      if (p2) body.player2Id = p2;
+      if (!body.char1Id || !body.char2Id) return showRes('res-battles-start', { error: 'char1Id y char2Id requeridos' }, false);
+      await req('POST', '/battles/start', 'res-battles-start', 'st-battles-start', true, body);
+    }
+
+    // ══════════════════════════════════════════════════
+    // WEBSOCKET
+    // ══════════════════════════════════════════════════
+    function wsConnect() {
+      if (socket) { socket.removeAllListeners(); socket.disconnect(); socket = null; }
+
+      const connStatus = document.getElementById('wsConnStatus');
+      const dot = document.getElementById('wsDot');
+      const label = document.getElementById('wsLabel');
+
+      dot.className = 'ws-dot connecting';
+      label.textContent = 'WS: conectando…';
+      connStatus.className = 'info-chip chip-blue';
+      connStatus.textContent = 'connecting…';
+      logEntry('→ WS: conectando a ' + API, 'ws');
+
+      socket = io(API, {
+        transports: ['polling', 'websocket'],
+        reconnection: false,
+      });
+
+      socket.on('connect', () => {
+        dot.className = 'ws-dot on';
+        label.textContent = 'WS: ' + socket.id.substring(0, 8) + '…';
+        connStatus.className = 'info-chip chip-green';
+        connStatus.textContent = 'connected: ' + socket.id.substring(0, 8);
+        document.getElementById('wsBattleBtn').disabled = false;
+        logEntry('← WS connected: ' + socket.id, 'ws');
+      });
+
+      socket.on('disconnect', (reason) => {
+        dot.className = 'ws-dot';
+        label.textContent = 'WS: desconectado';
+        connStatus.className = 'info-chip chip-red';
+        connStatus.textContent = 'disconnected';
+        document.getElementById('wsBattleBtn').disabled = true;
+        setWSTurnEnabled(false, true);
+        logEntry('← WS disconnected: ' + reason, 'ws');
+      });
+
+      socket.on('connect_error', (err) => {
+        dot.className = 'ws-dot';
+        label.textContent = 'WS: error';
+        connStatus.className = 'info-chip chip-red';
+        connStatus.textContent = 'error: ' + err.message;
+        logEntry('✗ WS connect_error: ' + err.message, 'err');
+      });
+
+      socket.on('connected', d => logEntry('← server: ' + d.message, 'ws'));
+
+      socket.on('battleStarted', d => {
+        battleActive = true;
+        char1Data = d.char1;
+        maxHp1 = d.maxHp1; maxHp2 = d.maxHp2;
+        document.getElementById('battleStateBox').style.display = 'block';
+        document.getElementById('actionBox').style.display = 'block';
+        document.getElementById('bs-p1name').textContent = d.char1.name;
+        document.getElementById('bs-p2name').textContent = d.char2.name;
+        // special button info
+        document.getElementById('sp-ic').textContent = d.char1.specialEffect === 'stun' ? '💫' : d.char1.specialEffect === 'burn' ? '🔥' : d.char1.specialEffect === 'shield' ? '🛡️' : '⚡';
+        document.getElementById('sp-nm').textContent = d.char1.specialName || 'SPECIAL';
+        document.getElementById('sp-dc').textContent = d.char1.specialDesc || '1 uso por batalla';
+        updateHpBars(d.hp1, d.hp2);
+        logEntry(`← battleStarted: ${d.char1.name} vs ${d.char2.name}`, 'battle');
+      });
+
+      socket.on('turnStart', d => {
+        myTurn = true;
+        document.getElementById('bs-round').textContent = d.round;
+        setWSTurnEnabled(true, !d.specialUsed1);
+        updateHpBars(d.hp1, d.hp2);
+        updateEffects(d.statusEffects);
+        logEntry(`← turnStart: ronda ${d.round} — tu turno`, 'battle');
+      });
+
+      socket.on('turnResult', d => {
+        myTurn = false;
+        setWSTurnEnabled(false, false);
+        updateHpBars(d.hp1, d.hp2);
+        updateEffects(d.statusEffects);
+        d.log.forEach(l => logEntry('  ' + l, 'battle'));
+        logEntry(`← turnResult: ronda ${d.round} finalizada`, 'ws');
+      });
+
+      socket.on('battleEnd', d => {
+        battleActive = false; myTurn = false;
+        setWSTurnEnabled(false, false);
+        const won = d.winnerId === 'player';
+        logEntry(`← battleEnd: ${d.winner} GANA en ${d.rounds} rondas`, won ? 'res' : 'err');
+        document.getElementById('wsBattleBtn').disabled = false;
+        document.getElementById('battleStateBox').style.display = 'none';
+        document.getElementById('actionBox').style.display = 'none';
+      });
+
+      socket.on('battleError', d => {
+        logEntry('← battleError: ' + d.message, 'err');
+        battleActive = false; myTurn = false;
+        setWSTurnEnabled(false, false);
+        document.getElementById('wsBattleBtn').disabled = false;
+      });
+    }
+
+    function wsDisconnect() {
+      if (socket) { socket.removeAllListeners(); socket.disconnect(); socket = null; }
+      logEntry('→ WS: desconectado manualmente', 'info');
+    }
+
+    function wsStartBattle() {
+      if (!socket?.connected) return logEntry('✗ WS no conectado', 'err');
+      const p1 = document.getElementById('wb-p1').value.trim();
+      const c1 = document.getElementById('wb-c1').value.trim();
+      const c2 = document.getElementById('wb-c2').value.trim();
+      if (!p1 || !c1 || !c2) return logEntry('✗ Rellena player1Id, char1Id y char2Id', 'err');
+      if (c1 === c2) return logEntry('✗ char1Id y char2Id deben ser distintos', 'err');
+      document.getElementById('wsBattleBtn').disabled = true;
+      const payload = { player1Id: p1, char1Id: c1, char2Id: c2 };
+      logEntry(`→ emit startBattle: ${JSON.stringify(payload)}`, 'ws');
+      socket.emit('startBattle', payload);
+    }
+
+    function wsAction(action) {
+      if (!myTurn || !battleActive) return logEntry('✗ No es tu turno', 'err');
+      myTurn = false;
+      setWSTurnEnabled(false, false);
+      logEntry(`→ emit playerAction: { action: "${action}" }`, 'ws');
+      socket.emit('playerAction', { action });
+    }
+
+    function setWSTurnEnabled(on, specialOk) {
+      ['act-attack', 'act-defend', 'act-special'].forEach(id => {
+        document.getElementById(id).disabled = !on;
+      });
+      const sp = document.getElementById('act-special');
+      if (on && !specialOk) { sp.disabled = true; sp.classList.add('sp-used'); }
+      else sp.classList.remove('sp-used');
+    }
+
+    function updateHpBars(hp1, hp2) {
+      const p1 = Math.max(0, hp1 / maxHp1 * 100);
+      const p2 = Math.max(0, hp2 / maxHp2 * 100);
+      document.getElementById('hp-bar-p').style.width = p1 + '%';
+      document.getElementById('hp-bar-e').style.width = p2 + '%';
+      document.getElementById('bs-hp1').textContent = Math.max(0, hp1) + '/' + maxHp1;
+      document.getElementById('bs-hp2').textContent = Math.max(0, hp2) + '/' + maxHp2;
+    }
+
+    function updateEffects(s) {
+      const el = document.getElementById('bs-effects');
+      el.innerHTML = '';
+      if (s.burned1) el.innerHTML += `<span class="info-chip" style="background:rgba(251,146,60,.1);border:1px solid rgba(251,146,60,.3);color:var(--orange)">🔥 You ×${s.burned1}</span>`;
+      if (s.stunned1) el.innerHTML += `<span class="info-chip chip-purple">💫 You ×${s.stunned1}</span>`;
+      if (s.shield1) el.innerHTML += `<span class="info-chip chip-blue">🛡️ You</span>`;
+      if (s.burned2) el.innerHTML += `<span class="info-chip" style="background:rgba(251,146,60,.1);border:1px solid rgba(251,146,60,.3);color:var(--orange)">🔥 Enemy ×${s.burned2}</span>`;
+      if (s.stunned2) el.innerHTML += `<span class="info-chip chip-purple">💫 Enemy ×${s.stunned2}</span>`;
+    }
+
+
+    // ══════════════════════════════════════════════════
+    // PvP WEBSOCKET
+    // ══════════════════════════════════════════════════
+    let pvpSocket = null;
+    let pvpMySide = null;
+    let pvpBattleActive = false;
+    let pvpMyTurn = false;
+    let pvpMaxHp1 = 1, pvpMaxHp2 = 1;
+    let pvpChar1Data = null;
+
+    function pvpSetDot(state) {
+      const el = document.getElementById('pvpConnStatus');
+      if (state === 'on') { el.className = 'info-chip chip-green'; el.textContent = 'connected'; }
+      if (state === 'off') { el.className = 'info-chip chip-red'; el.textContent = 'disconnected'; }
+      if (state === 'wait') { el.className = 'info-chip chip-blue'; el.textContent = 'connecting…'; }
+    }
+
+    function pvpConnect() {
+
+      if (pvpSocket) { pvpSocket.removeAllListeners(); pvpSocket.disconnect(); pvpSocket = null; }
+      pvpSetDot('wait');
+      logEntry('→ PvP WS: conectando a ' + API, 'ws');
+
+      pvpSocket = io(API, { transports: ['polling', 'websocket'], reconnection: false });
+
+      pvpSocket.on('connect', () => {
+        pvpSetDot('on');
+        logEntry('← PvP WS connected: ' + pvpSocket.id, 'ws');
+        // Auto-fill de IDs si hay sesión
+        if (userId) {
+          document.getElementById('pvp-p1id').value = userId;
+          document.getElementById('pvp-p2id').value = userId;
+        }
+        renderPvpCharChips();
+        pvpGetRooms();
+      });
+
+      pvpSocket.on('disconnect', (r) => {
+        pvpSetDot('off');
+        pvpBattleActive = false; pvpMyTurn = false;
+        pvpSetActionsEnabled(false, false);
+        logEntry('← PvP WS disconnected: ' + r, 'ws');
+      });
+
+      pvpSocket.on('connect_error', (e) => {
+        pvpSetDot('off');
+        logEntry('✗ PvP WS error: ' + e.message, 'err');
+      });
+
+      pvpSocket.on('connected', d => logEntry('← ' + d.message, 'ws'));
+
+      // ✅ Si el servidor avisa de cambios, refrescamos la lista
+      pvpSocket.on('roomsUpdated', () => {
+        pvpGetRooms();
+      });
+
+      // ✅ Lista de salas (compatible con 'roomList' y 'roomsList')
+      const handleRooms = (payload) => {
+        // Puede venir como array directo o como { rooms: [...] }
+        const rooms = Array.isArray(payload) ? payload : (payload?.rooms ?? []);
+        const el = document.getElementById('pvpRoomList');
+
+        if (!rooms.length) {
+          el.innerHTML = '<span style="color:var(--muted)">No hay salas disponibles</span>';
+          return;
+        }
+
+        el.innerHTML = rooms.map(r =>
+          `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)">
+        <span style="font-size:1.2rem">${r.char1Emoji || '⚔️'}</span>
+        <span style="color:var(--text)">${r.player1Name || r.hostPlayerId || 'Host'}</span>
+        <span style="color:var(--muted)">con ${r.char1Name || ''}</span>
+        <span style="margin-left:auto;font-size:1.1rem;letter-spacing:3px;font-weight:700;color:var(--accent);cursor:pointer"
+              onclick="document.getElementById('pvp-roomcode').value='${r.roomCode}'"
+              title="Click para autorellenar">${r.roomCode}</span>
+      </div>`
+        ).join('');
+      };
+
+      pvpSocket.on('roomList', handleRooms);
+      pvpSocket.on('roomsList', handleRooms);
+
+      pvpSocket.on('roomCreated', d => {
+        logEntry('← roomCreated: ' + d.roomCode, 'ws');
+        document.getElementById('pvpRoomCreated').innerHTML =
+          '✓ Sala creada: <span style="font-size:1.4rem;letter-spacing:4px;font-weight:700;color:var(--accent)">' + d.roomCode + '</span> — comparte este código';
+      });
+
+      pvpSocket.on('roomCancelled', d => {
+        logEntry('← roomCancelled', 'info');
+        document.getElementById('pvpRoomCreated').innerHTML = '';
+      });
+
+      pvpSocket.on('battleStarted', d => {
+        if (d.mode !== 'pvp') return;
+        pvpBattleActive = true;
+        pvpMySide = d.yourSide;
+        pvpMaxHp1 = d.maxHp1; pvpMaxHp2 = d.maxHp2;
+        pvpChar1Data = d.char1;
+
+        document.getElementById('pvpBattleStateBox').style.display = 'block';
+        document.getElementById('pvpActionBox').style.display = 'block';
+        document.getElementById('pvp-p1name-bar').textContent = d.char1.name + (d.player1Name ? ' (' + d.player1Name + ')' : '');
+        document.getElementById('pvp-p2name-bar').textContent = d.char2.name + (d.player2Name ? ' (' + d.player2Name + ')' : '');
+        document.getElementById('pvpSideLabel').textContent = 'Juegas como: ' + (d.yourSide === 'player1' ? d.char1.name + ' (P1)' : d.char2.name + ' (P2)');
+
+        const myChar = d.yourSide === 'player1' ? d.char1 : d.char2;
+        const eff = myChar.specialEffect;
+        document.getElementById('pvp-sp-ic').textContent = eff === 'stun' ? '💫' : eff === 'burn' ? '🔥' : eff === 'shield' ? '🛡️' : '⚡';
+        document.getElementById('pvp-sp-nm').textContent = myChar.specialName || 'SPECIAL';
+        document.getElementById('pvp-sp-dc').textContent = myChar.specialDesc || '1 uso';
+
+        pvpUpdateHpBars(d.hp1, d.hp2);
+        document.getElementById('pvpRoomCreated').innerHTML = '';
+        logEntry('← PvP battleStarted: ' + d.char1.name + ' vs ' + d.char2.name, 'battle');
+      });
+
+      pvpSocket.on('turnStart', d => {
+        pvpMyTurn = d.yourTurn;
+        document.getElementById('pvp-round').textContent = d.round;
+        document.getElementById('pvpTurnLabel').textContent = d.yourTurn ? '— TU TURNO' : '— Esperando rival…';
+        pvpSetActionsEnabled(d.yourTurn, d.specialAvailable !== false);
+        pvpUpdateHpBars(d.hp1, d.hp2);
+        pvpUpdateEffects(d.statusEffects);
+        logEntry('← PvP turnStart: ronda ' + d.round + (d.yourTurn ? ' — TU TURNO' : ' — esperando'), 'battle');
+      });
+
+      pvpSocket.on('actionQueued', d => {
+        pvpMyTurn = false;
+        pvpSetActionsEnabled(false, false);
+        document.getElementById('pvpTurnLabel').textContent = '— ' + d.message;
+        logEntry('← actionQueued: ' + d.message, 'ws');
+      });
+
+      pvpSocket.on('turnResult', d => {
+        pvpUpdateHpBars(d.hp1, d.hp2);
+        pvpUpdateEffects(d.statusEffects);
+        d.log.forEach(l => logEntry('  ' + l, 'battle'));
+        logEntry('← PvP turnResult: ronda ' + d.round, 'ws');
+      });
+
+      pvpSocket.on('battleEnd', d => {
+        pvpBattleActive = false; pvpMyTurn = false;
+        pvpSetActionsEnabled(false, false);
+        document.getElementById('pvpTurnLabel').textContent = '';
+        const msg = d.youWon ? '🏆 ¡GANASTE!' : '💀 Perdiste';
+        logEntry('← PvP battleEnd: ' + msg + ' — ' + d.winner + ' gana en ' + d.rounds + ' rondas', d.youWon ? 'res' : 'err');
+        setTimeout(() => {
+          document.getElementById('pvpBattleStateBox').style.display = 'none';
+          document.getElementById('pvpActionBox').style.display = 'none';
+        }, 3000);
+      });
+
+      pvpSocket.on('rivalDisconnected', d => {
+        pvpBattleActive = false; pvpMyTurn = false;
+        pvpSetActionsEnabled(false, false);
+        logEntry('← rivalDisconnected: ' + d.message, 'err');
+        document.getElementById('pvpBattleStateBox').style.display = 'none';
+        document.getElementById('pvpActionBox').style.display = 'none';
+      });
+
+      pvpSocket.on('battleError', d => {
+        logEntry('← PvP battleError: ' + d.message, 'err');
+      });
+    }
+
+    function pvpDisconnect() {
+      if (pvpSocket) { pvpSocket.removeAllListeners(); pvpSocket.disconnect(); pvpSocket = null; }
+      pvpSetDot('off');
+      logEntry('→ PvP WS: desconectado manualmente', 'info');
+    }
+
+    function pvpGetRooms() {
+      if (!pvpSocket?.connected) return logEntry('✗ PvP WS no conectado', 'err');
+      logEntry('→ emit getRooms', 'ws');
+      pvpSocket.emit('getRooms');
+    }
+
+    function pvpCancelRoom() {
+      if (!pvpSocket?.connected) return logEntry('✗ PvP WS no conectado', 'err');
+      logEntry('→ emit cancelRoom', 'ws');
+      pvpSocket.emit('cancelRoom');
+    }
+
+    function pvpCreateRoom() {
+      if (!pvpSocket?.connected) return logEntry('✗ PvP WS no conectado', 'err');
+      const playerId = document.getElementById('pvp-p1id').value.trim();
+      const charId = document.getElementById('pvp-c1id').value.trim();
+      if (!playerId || !charId) return logEntry('✗ Rellena playerId y charId', 'err');
+
+      const payload = { roomCode: code, playerId: p2id, charId: c2id };
+      logEntry('→ emit createRoom: ' + JSON.stringify(payload), 'ws');
+      pvpSocket.emit('joinRoom', payload);
+    }
+
+    function pvpJoinRoom() {
+      if (!pvpSocket?.connected) return logEntry('✗ PvP WS no conectado', 'err');
+      const roomCode = document.getElementById('pvp-roomcode').value.trim().toUpperCase();
+      const playerId = document.getElementById('pvp-p2id').value.trim();
+      const charId = document.getElementById('pvp-c2id').value.trim();
+      if (!roomCode || !playerId || !charId) return logEntry('✗ Rellena roomCode, playerId y charId', 'err');
+
+      const payload = { roomCode: code, playerId: p2id, charId: c2id };
+      logEntry('→ emit joinRoom: ' + JSON.stringify(payload), 'ws');
+      pvpSocket.emit('joinRoom', payload);
+    }
+
+    function pvpAction(action) {
+      if (!pvpMyTurn || !pvpBattleActive) return logEntry('✗ No es tu turno', 'err');
+      pvpMyTurn = false;
+      pvpSetActionsEnabled(false, false);
+      logEntry('→ emit playerAction: { action: "' + action + '" }', 'ws');
+      pvpSocket.emit('playerAction', { action });
+    }
+
+    function pvpSetActionsEnabled(on, specialOk) {
+      ['pvp-act-attack', 'pvp-act-defend', 'pvp-act-special'].forEach(id => {
+        document.getElementById(id).disabled = !on;
+      });
+      const sp = document.getElementById('pvp-act-special');
+      if (on && !specialOk) { sp.disabled = true; sp.classList.add('sp-used'); }
+      else sp.classList.remove('sp-used');
+    }
+
+    function pvpUpdateHpBars(hp1, hp2) {
+      const p1 = Math.max(0, hp1 / pvpMaxHp1 * 100);
+      const p2 = Math.max(0, hp2 / pvpMaxHp2 * 100);
+      document.getElementById('pvp-hp-bar-p1').style.width = p1 + '%';
+      document.getElementById('pvp-hp-bar-p2').style.width = p2 + '%';
+      document.getElementById('pvp-hp1').textContent = Math.max(0, hp1) + '/' + pvpMaxHp1;
+      document.getElementById('pvp-hp2').textContent = Math.max(0, hp2) + '/' + pvpMaxHp2;
+    }
+
+    function pvpUpdateEffects(s) {
+      const el = document.getElementById('pvp-effects');
+      el.innerHTML = '';
+      if (s.burned1) el.innerHTML += `<span class="info-chip" style="background:rgba(251,146,60,.1);border:1px solid rgba(251,146,60,.3);color:var(--orange)">🔥 P1 ×${s.burned1}</span>`;
+      if (s.stunned1) el.innerHTML += `<span class="info-chip chip-purple">💫 P1 ×${s.stunned1}</span>`;
+      if (s.shield1) el.innerHTML += `<span class="info-chip chip-blue">🛡️ P1</span>`;
+      if (s.burned2) el.innerHTML += `<span class="info-chip" style="background:rgba(251,146,60,.1);border:1px solid rgba(251,146,60,.3);color:var(--orange)">🔥 P2 ×${s.burned2}</span>`;
+      if (s.stunned2) el.innerHTML += `<span class="info-chip chip-purple">💫 P2 ×${s.stunned2}</span>`;
+      if (s.shield2) el.innerHTML += `<span class="info-chip chip-blue">🛡️ P2</span>`;
+    }
+
+    function renderPvpCharChips() {
+      if (!chars.length) return;
+      const c1 = document.getElementById('pvpChar1Chips');
+      const c2 = document.getElementById('pvpChar2Chips');
+      const html = chars.map(c =>
+        `<div class="char-chip" data-id="${c.id}" onclick="pvpChipClick(this,'${c.id}')">
+      ${c.emoji || '⚔️'} ${c.name}
+      <span style="color:var(--muted);font-size:9px">❤️${c.hp} ⚔️${c.attack}</span>
+    </div>`
+      ).join('');
+      if (c1) c1.innerHTML = html;
+      if (c2) c2.innerHTML = html;
+      // Re-bind clicks for c2 chips to fill c2id
+      c2.querySelectorAll('.char-chip').forEach(el => {
+        el.onclick = () => {
+          c2.querySelectorAll('.char-chip').forEach(x => x.classList.remove('selected'));
+          el.classList.add('selected');
+          document.getElementById('pvp-c2id').value = el.dataset.id;
+          logEntry('PvP char2 → ' + el.dataset.id, 'info');
+        };
+      });
+      // c1 chips fill c1id
+      c1.querySelectorAll('.char-chip').forEach(el => {
+        el.onclick = () => {
+          c1.querySelectorAll('.char-chip').forEach(x => x.classList.remove('selected'));
+          el.classList.add('selected');
+          document.getElementById('pvp-c1id').value = el.dataset.id;
+          logEntry('PvP char1 → ' + el.dataset.id, 'info');
+        };
+      });
+    }
+
+    function pvpChipClick(el, id) { } // Overridden by renderPvpCharChips
+
+    // ══════════════════════════════════════════════════
+    // INIT
+    // ══════════════════════════════════════════════════
+    window.onload = () => {
+      show('auth-register');
+      loadCharsForWS();
+      // PvP username autofill si hay sesión activa
+      if (userId) {
+        document.getElementById('pvp-p1id').value = userId;
+        document.getElementById('pvp-p2id').value = userId;
+      }
+      // Keyboard shortcut: Enter to send in login
+      document.getElementById('login-pass').addEventListener('keydown', e => {
+        if (e.key === 'Enter') doLogin();
+      });
+    };
+  </script>
+</body>
+
+</html>

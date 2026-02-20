@@ -1,0 +1,55 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  role      Role     @default(USER)
+  level     Int      @default(1)
+  xp        Int      @default(0)
+  wins      Int      @default(0)
+  losses    Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+model Character {
+  id            String  @id @default(cuid())
+  name          String  @unique
+  hp            Int
+  maxHp         Int
+  attack        Int
+  defense       Int     @default(5)
+  level         Int     @default(1)
+  minLevel      Int     @default(1)
+  description   String?
+  emoji         String?
+  specialName   String  @default("Special Attack")
+  specialDesc   String  @default("Unleashes a powerful ability")
+  specialDamage Int     @default(0)
+  specialHeal   Int     @default(0)
+  specialEffect String  @default("none")
+}
+
+model Battle {
+  id        String   @id @default(cuid())
+  player1Id String
+  player2Id String?
+  char1Id   String
+  char2Id   String
+  winnerId  String?
+  status    String   @default("ongoing")
+  log       String[]
+  createdAt DateTime @default(now())
+}
+
+enum Role {
+  ADMIN
+  USER
+}
